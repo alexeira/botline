@@ -1,0 +1,69 @@
+name: Bug report
+description: Report a problem with botline.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Describe the problem. Write what you see.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: Describe the result you expect.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: Write one step per line.
+      placeholder: |
+        1. Run botline in a Rex split.
+        2. Press Enter.
+    validations:
+      required: true
+  - type: input
+    id: botline-version
+    attributes:
+      label: botline version
+      description: Run `botline --version` and paste the output.
+    validations:
+      required: true
+  - type: input
+    id: rex-version
+    attributes:
+      label: Rex version
+      description: Run `rex version` and paste the first line.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: OS
+      options:
+        - macOS
+        - Linux
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: bot
+    attributes:
+      label: Bot
+      description: If you chose Other, write the bot name in What happened.
+      options:
+        - Grok Bot
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Warning. Remove tokens and keys before you paste the logs.
+      render: text
