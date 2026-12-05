@@ -201,3 +201,84 @@ func TestDoctorRexAndClipboardChecks(t *testing.T) {
 		}
 	}
 }
+
+func TestDoctorFlagsAnotherBotlineFirstOnPath(t *testing.T) {
+	mk := func(dir string) string {
+		d := filepath.Join(t.TempDir(), dir)
+		os.MkdirAll(d, 0o755)
+		p := filepath.Join(d, "botline")
+		os.WriteFile(p, []byte("x"), 0o755)
+		return p
+	}
+	a, b := mk("a"), mk("b")
+	link := filepath.Join(t.TempDir(), "botline")
+	os.Symlink(b, link)
+	other := filepath.Join(t.TempDir(), "other")
+	os.WriteFile(other, []byte("y"), 0o755)
+	dirs := func(ps ...string) string {
+		var out []string
+		for _, p := range ps {
+			out = append(out, filepath.Dir(p))
+		}
+		return strings.Join(out, string(os.PathListSeparator))
+	}
+	tests := []struct {
+		name string
+		path string
+		self string
+		want Status
+		msg  string
+	}{
+		{"self first", dirs(a, b), a, OK, "this binary"},
+		{"self through a symlink", dirs(link), b, OK, "this binary"},
+		{"another first", dirs(a, b), b, Warn, "another botline comes first on PATH: " + a},
+		{"self not on PATH", dirs(a), other, Warn, "another botline comes first on PATH: " + a},
+		{"nothing on PATH", "", other, Warn, "not on PATH"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newDoc(t)
+			d.o.Self = func() (string, error) { return tc.self, nil }
+			d.o.Getenv = func(k string) string {
+				if k == "PATH" {
+					return tc.path
+				}
+				return ""
+			}
+			c := d.o.checkPath()
+			if c.Status != tc.want || !strings.Contains(c.Msg, tc.msg) {
+				t.Fatalf("%+v", c)
+			}
+			if tc.want == Warn && c.Fix == "" {
+				t.Fatal("a warning needs a fix hint")
+			}
+		})
+	}
+}
+
+func TestDoctorActionBuiltAtRunTimeWarns(t *testing.T) {
+	d := newDoc(t)
+	d.install(t)
+	file := filepath.Join(d.o.Dir, "botline.lua")
+	tests := []struct {
+		name, content string
+		want          Status
+		fix           string
+	}{
+		{"getenv path", "local botline = os.getenv(\"HOME\") .. \"/go/bin/botline\"\nrex.action{ name = \"open_botline\" }\n", Warn, "run: botline rex install"},
+		{"no action", "local botline = os.getenv(\"HOME\") .. \"/go/bin/botline\"\n", Fail, ""},
+		{"literal path that is missing", "local botline = \"/nonexistent/botline\"\nrex.action{ name = \"open_botline\" }\n", Fail, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			d.write(t, file, tc.content, 0o644)
+			c := d.o.checkAction()[0]
+			if c.Status != tc.want {
+				t.Fatalf("%+v", c)
+			}
+			if tc.fix != "" && !strings.Contains(c.Fix, tc.fix) {
+				t.Fatalf("fix=%q", c.Fix)
+			}
+		})
+	}
+}

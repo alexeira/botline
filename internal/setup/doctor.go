@@ -41,7 +41,9 @@ type DoctorOptions struct {
 	// Probe says whether something accepts connections on the reply server's
 	// address, and whether that is a botline that takes the token.
 	Probe func(config.Server) (listening, botline bool)
-	Out   io.Writer
+	// Self is the running binary; it defaults to os.Executable.
+	Self func() (string, error)
+	Out  io.Writer
 }
 
 // Doctor prints one line per check and reports whether none failed. It
@@ -51,11 +53,15 @@ func Doctor(o DoctorOptions) bool {
 	if o.Getenv == nil {
 		o.Getenv = os.Getenv
 	}
+	if o.Self == nil {
+		o.Self = os.Executable
+	}
 	if o.Probe == nil {
 		o.Probe = probe
 	}
 	var checks []Check
 	checks = append(checks, o.checkRex()...)
+	checks = append(checks, o.checkPath())
 	checks = append(checks, o.checkBots()...)
 	checks = append(checks, o.checkServer()...)
 	checks = append(checks, o.checkAction()...)
@@ -188,6 +194,8 @@ func probe(cfg config.Server) (listening, botline bool) {
 	return true, server.Ping(cfg)
 }
 
+var actionRe = regexp.MustCompile(`name\s*=\s*["']` + actionName + `["']`)
+
 var binRe = regexp.MustCompile(`(?m)^local botline = "((?:[^"\\]|\\.)*)"`)
 
 func luaUnquote(s string) string {
@@ -217,7 +225,11 @@ func (o DoctorOptions) checkAction() []Check {
 	default:
 		m := binRe.FindSubmatch(data)
 		if m == nil {
-			out = append(out, Check{Fail, actionPath + " does not name a botline binary", "run: botline rex install"})
+			if actionRe.Match(data) {
+				out = append(out, Check{Warn, actionPath + " builds the botline path at run time, so doctor cannot check it", "run: botline rex install"})
+			} else {
+				out = append(out, Check{Fail, actionPath + " does not name a botline binary", "run: botline rex install"})
+			}
 			break
 		}
 		bin := luaUnquote(string(m[1]))
@@ -261,4 +273,41 @@ func (o DoctorOptions) checkClipboard() Check {
 		return Check{Warn, "no clipboard backend: " + err.Error(), "the panel still works; paste text into it by hand"}
 	}
 	return Check{OK, "clipboard backend: " + name, ""}
+}
+
+// checkPath finds the first botline on PATH and compares it with the running
+// binary. A stale copy earlier on PATH runs instead of this one.
+func (o DoctorOptions) checkPath() Check {
+	self, err := o.Self()
+	if err != nil {
+		return Check{Warn, "cannot find the running botline: " + err.Error(), ""}
+	}
+	selfInfo, err := os.Stat(self)
+	if err != nil {
+		return Check{Warn, "cannot read the running botline: " + err.Error(), ""}
+	}
+	first := ""
+	for _, dir := range filepath.SplitList(o.Getenv("PATH")) {
+		if dir == "" {
+			continue
+		}
+		path := filepath.Join(dir, "botline")
+		info, err := os.Stat(path)
+		if err != nil || info.IsDir() || info.Mode().Perm()&0o111 == 0 {
+			continue
+		}
+		if os.SameFile(selfInfo, info) {
+			if first == "" {
+				return Check{OK, "botline on PATH is this binary: " + path, ""}
+			}
+			return Check{Warn, "another botline comes first on PATH: " + first, "remove " + first + ", or put " + dir + " before " + filepath.Dir(first) + " in PATH"}
+		}
+		if first == "" {
+			first = path
+		}
+	}
+	if first != "" {
+		return Check{Warn, "another botline comes first on PATH: " + first, "remove " + first + ", or put the directory of " + self + " before " + filepath.Dir(first) + " in PATH"}
+	}
+	return Check{Warn, "this botline is not on PATH: " + self, "add its directory to PATH, or install botline with brew"}
 }

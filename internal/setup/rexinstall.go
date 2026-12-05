@@ -255,7 +255,7 @@ func RexInstall(o RexInstallOptions) error {
 		}
 		fmt.Fprintf(o.Out, "Updated %s (the block between %q and %q).\n", o.InitPath, blockBegin, blockEnd)
 	} else {
-		fmt.Fprintf(o.Out, "%s already loads botline and binds %s; left as it is.\n", o.InitPath, actionName)
+		fmt.Fprintf(o.Out, "%s already loads botline and binds %s.\n", filepath.Base(o.InitPath), actionName)
 	}
 
 	if o.Rex.Path == "" {
@@ -263,11 +263,29 @@ func RexInstall(o RexInstallOptions) error {
 		return nil
 	}
 	out, err := o.Rex.Run("config", "check", o.InitPath)
-	fmt.Fprintf(o.Out, "\nrex config check:\n%s", indent(string(out)))
-	if err != nil {
-		return fmt.Errorf("rex config check reported a problem (see above)")
+	report := parseRexReport(string(out))
+	for _, p := range report.problems {
+		fmt.Fprintf(o.Out, "  %s\n", p)
 	}
-	fmt.Fprintln(o.Out, "\nReload the config to use it: rex config reload")
+	if err != nil || report.rule == nil {
+		switch {
+		case report.rule != nil:
+			fmt.Fprintln(o.Out, "Rex lists the botline resume rule:")
+			fmt.Fprint(o.Out, indent(strings.Join(report.rule, "\n")))
+		case len(report.problems) == 0:
+			fmt.Fprintf(o.Out, "rex config check:\n%s", indent(string(out)))
+		}
+		if report.rule == nil {
+			fmt.Fprintln(o.Out, "Rex lists no botline resume rule.")
+		}
+		return fmt.Errorf("rex config check did not accept the botline resume rule (see above)")
+	}
+	if report.flagsKept >= 0 {
+		fmt.Fprintf(o.Out, "✓ Rex accepts the botline resume rule (%d flags kept).\n", report.flagsKept)
+	} else {
+		fmt.Fprintln(o.Out, "✓ Rex accepts the botline resume rule.")
+	}
+	fmt.Fprintln(o.Out, "Next: rex config reload")
 	return nil
 }
 
