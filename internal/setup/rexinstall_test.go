@@ -14,6 +14,7 @@ type rexEnv struct {
 	out       *bytes.Buffer
 	calls     [][]string
 	checkErr  error
+	report    string
 }
 
 func newRexEnv(t *testing.T) *rexEnv {
@@ -27,7 +28,10 @@ func (e *rexEnv) opts(print bool) RexInstallOptions {
 		Bin: "/opt/homebrew/bin/botline", Dir: e.dir, InitPath: e.init, Print: print, Out: e.out,
 		Rex: Rex{Path: "/usr/bin/rex", Run: func(args ...string) ([]byte, error) {
 			e.calls = append(e.calls, args)
-			return []byte("path: " + e.init + "\nerrors: 0\n"), e.checkErr
+			if e.report != "" {
+				return []byte(e.report), e.checkErr
+			}
+			return []byte(sampleReport(e.init)), e.checkErr
 		}},
 	}
 }
@@ -245,5 +249,88 @@ func TestRexPathsFollowRexConfigThenXDG(t *testing.T) {
 	dir, init, _ = RexPaths(env(map[string]string{"XDG_CONFIG_HOME": "/z"}))
 	if dir != "/z/rex" || init != "/z/rex/init.lua" {
 		t.Fatalf("%s %s", dir, init)
+	}
+}
+
+func sampleReport(init string) string {
+	return "path: " + init + `
+exists: yes
+errors: 0
+resume rules: 9
+  botline (botline.lua:27)
+    command: /opt/homebrew/bin/botline
+    flags: 4 kept
+  claude (built in)
+    command: claude --resume <uuid>
+    except: mcp, ultrareview, attach, agents
+    flags: 44 kept, 12 dropped
+  codex (built in)
+    command: codex resume <uuid>
+`
+}
+
+func TestRexInstallShowsOnlyTheBotlineRule(t *testing.T) {
+	e := newRexEnv(t)
+	if err := RexInstall(e.opts(false)); err != nil {
+		t.Fatal(err)
+	}
+	out := e.out.String()
+	for _, want := range []string{"✓ Rex accepts the botline resume rule (4 flags kept).\n", "Next: rex config reload\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	for _, noise := range []string{"claude", "codex", "built in"} {
+		if strings.Contains(out, noise) {
+			t.Errorf("output lists %q:\n%s", noise, out)
+		}
+	}
+}
+
+func TestRexInstallReportFilter(t *testing.T) {
+	const rule = "  botline (botline.lua:27)\n    command: /x/botline\n    flags: 4 kept\n"
+	const builtin = "  claude (built in)\n    flags: 44 kept, 12 dropped\n"
+	tests := []struct {
+		name    string
+		report  string
+		exitErr error
+		fail    bool
+		want    []string
+		not     []string
+	}{
+		{"warning with a good rule", "resume rules: 2\n" + rule + builtin + "warning init.lua:3: odd\n", nil, false,
+			[]string{"warning init.lua:3: odd", "✓ Rex accepts the botline resume rule (4 flags kept)."}, []string{"claude"}},
+		{"no botline rule", "resume rules: 1\n" + builtin, nil, true,
+			[]string{"Rex lists no botline resume rule."}, nil},
+		{"error and a non-zero exit", "resume rules: 1\n" + builtin + "error init.lua:1: bad\nError: the configuration has errors\n", errors.New("exit status 1"), true,
+			[]string{"error init.lua:1: bad", "Error: the configuration has errors", "Rex lists no botline resume rule."}, []string{"claude", "✓"}},
+		{"non-zero exit with the rule", "resume rules: 2\n" + rule + builtin, errors.New("exit status 1"), true,
+			[]string{"botline (botline.lua:27)", "flags: 4 kept"}, []string{"claude", "✓"}},
+		{"rule without a flags line", "  botline (botline.lua:1)\n    command: /x/botline\n" + builtin, nil, false,
+			[]string{"✓ Rex accepts the botline resume rule.\n"}, nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newRexEnv(t)
+			e.report, e.checkErr = tc.report, tc.exitErr
+			err := RexInstall(e.opts(false))
+			if (err != nil) != tc.fail {
+				t.Fatalf("err=%v want fail=%v\n%s", err, tc.fail, e.out)
+			}
+			out := e.out.String()
+			for _, w := range tc.want {
+				if !strings.Contains(out, w) {
+					t.Errorf("missing %q in:\n%s", w, out)
+				}
+			}
+			for _, n := range tc.not {
+				if strings.Contains(out, n) {
+					t.Errorf("unexpected %q in:\n%s", n, out)
+				}
+			}
+			if tc.fail && strings.Contains(out, "Next: rex config reload") {
+				t.Errorf("a failed check must not suggest a reload:\n%s", out)
+			}
+		})
 	}
 }
