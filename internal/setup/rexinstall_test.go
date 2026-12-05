@@ -56,7 +56,7 @@ func TestRexInstallCreatesBothFilesAndChecksTheConfig(t *testing.T) {
 			t.Errorf("botline.lua lacks %q", want)
 		}
 	}
-	want := "-- botline: begin\nrequire(\"botline\")\nrex.bind(\"ctrl+a>b\", \"open_botline\")\n-- botline: end\n"
+	want := "-- botline: begin\npcall(require, \"botline\")\nrex.bind(\"ctrl+a>b\", \"open_botline\")\n-- botline: end\n"
 	if got := read(t, e.init); got != want {
 		t.Fatalf("init.lua=%q", got)
 	}
@@ -82,7 +82,7 @@ func TestRexInstallTwiceLeavesOneBlock(t *testing.T) {
 	if second := read(t, e.init); second != first {
 		t.Fatalf("second run changed the file:\n%s\n---\n%s", first, second)
 	}
-	if n := strings.Count(first, blockBegin); n != 1 || strings.Count(first, `require("botline")`) != 1 {
+	if n := strings.Count(first, blockBegin); n != 1 || strings.Count(first, requireLine) != 1 {
 		t.Fatalf("init.lua:\n%s", first)
 	}
 	if !strings.HasPrefix(first, "rex.bind(\"cmd+d\", \"pane.split\")\n\n"+blockBegin) {
@@ -111,8 +111,9 @@ func TestRexInstallReplacesTheBlockWhenTheKeyChanges(t *testing.T) {
 func TestRexInstallRespectsAnExistingRequireAndBinding(t *testing.T) {
 	cases := map[string]struct{ in, wantBlock string }{
 		"require only": {"require(\"botline\")\n", "rex.bind(\"ctrl+a>b\", \"open_botline\")"},
+		"pcall only":   {"pcall(require, \"botline\")\n", "rex.bind(\"ctrl+a>b\", \"open_botline\")"},
 		"single quote": {"require 'botline'\n", "rex.bind("},
-		"bind only":    {"rex.bind('alt+b', 'open_botline')\n", "require(\"botline\")"},
+		"bind only":    {"rex.bind('alt+b', 'open_botline')\n", requireLine},
 	}
 	for name, c := range cases {
 		e := newRexEnv(t)
@@ -122,7 +123,7 @@ func TestRexInstallRespectsAnExistingRequireAndBinding(t *testing.T) {
 			t.Fatal(name, err)
 		}
 		got := read(t, e.init)
-		if !strings.Contains(got, c.wantBlock) || strings.Count(got, "require") != 1 && name != "bind only" || strings.Count(got, "open_botline") != 1 && name != "require only" {
+		if !strings.Contains(got, c.wantBlock) || strings.Count(got, "require") != 1 && name != "bind only" || strings.Count(got, "open_botline") != 1 && name != "require only" && name != "pcall only" {
 			t.Errorf("%s:\n%s", name, got)
 		}
 		if strings.Count(got, `require`) > 1 || strings.Count(got, `open_botline`) > 1 {
@@ -143,7 +144,7 @@ func TestRexInstallRespectsAnExistingRequireAndBinding(t *testing.T) {
 
 func TestACommentedRequireDoesNotCount(t *testing.T) {
 	got, changed, err := UpdateInit("-- require(\"botline\")\n", DefaultKey)
-	if err != nil || !changed || strings.Count(got, `require("botline")`) != 2 {
+	if err != nil || !changed || strings.Count(got, `require("botline")`) != 1 || strings.Count(got, requireLine) != 1 {
 		t.Fatalf("got=%q changed=%v err=%v", got, changed, err)
 	}
 }

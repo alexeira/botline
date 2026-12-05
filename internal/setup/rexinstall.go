@@ -102,8 +102,10 @@ rex.set("resume.trust.botline", {
 `
 }
 
+const requireLine = `pcall(require, "botline")`
+
 var (
-	requireRe = regexp.MustCompile(`require\s*\(?\s*["']botline["']\s*\)?`)
+	requireRe = regexp.MustCompile(`(?:pcall\s*\(\s*require\s*,\s*|require\s*\(?\s*)["']botline["']`)
 	bindRe    = regexp.MustCompile(`rex\.bind\s*\([^)]*["']` + actionName + `["']`)
 )
 
@@ -125,7 +127,9 @@ func initBlock(outside []string, key string) []string {
 	src := code(outside)
 	var body []string
 	if !requireRe.MatchString(src) {
-		body = append(body, `require("botline")`)
+		// pcall: when botline.lua is missing (an init.lua synced from another
+		// machine), a plain require stops Rex from loading the rest of init.lua.
+		body = append(body, requireLine)
 	}
 	if !bindRe.MatchString(src) {
 		body = append(body, "rex.bind("+luaString(key)+`, "`+actionName+`")`)
