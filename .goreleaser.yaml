@@ -1,0 +1,51 @@
+version: 2
+
+project_name: botline
+
+builds:
+  - id: botline
+    main: ./cmd/botline
+    binary: botline
+    env:
+      - CGO_ENABLED=0
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w -X main.version={{.Tag}}
+
+archives:
+  - id: botline
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs"
+      - "^chore"
+      - "^test"
+
+homebrew_casks:
+  - name: botline
+    repository:
+      owner: alexeira
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    homepage: https://github.com/alexeira/botline
+    description: Rex panel that sends text to a bot webhook and shows every answer
+    license: MIT
+    binaries:
+      - botline
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/botline"]
+          end
