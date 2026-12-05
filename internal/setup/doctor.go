@@ -254,7 +254,7 @@ func (o DoctorOptions) checkAction() []Check {
 		src := code(strings.Split(string(init), "\n"))
 		switch {
 		case !requireRe.MatchString(src):
-			out = append(out, Check{Fail, o.InitPath + ` does not load require("botline")`, "run: botline rex install"})
+			out = append(out, Check{Fail, o.InitPath + ` does not load botline (pcall(require, "botline"))`, "run: botline rex install"})
 		case !bindRe.MatchString(src):
 			out = append(out, Check{Warn, "init.lua loads botline but binds no key to " + actionName, "run: botline rex install, or bind it yourself with rex.bind"})
 		default:

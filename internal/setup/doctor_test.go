@@ -53,7 +53,7 @@ func (d *docEnv) install(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "botline")
 	d.write(t, bin, "x", 0o755)
 	d.write(t, filepath.Join(d.o.Dir, "botline.lua"), ActionLua(bin), 0o644)
-	d.write(t, d.o.InitPath, "-- botline: begin\nrequire(\"botline\")\nrex.bind(\"ctrl+a>b\", \"open_botline\")\n-- botline: end\n", 0o644)
+	d.write(t, d.o.InitPath, "-- botline: begin\npcall(require, \"botline\")\nrex.bind(\"ctrl+a>b\", \"open_botline\")\n-- botline: end\n", 0o644)
 }
 
 func TestDoctorFailsOnAMissingBotsJSON(t *testing.T) {

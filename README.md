@@ -62,7 +62,7 @@ To check the install, run `botline --version`.
    botline rex install
    ```
 
-   The command writes `~/.config/rex/botline.lua` with the path of the binary and the resume trust rule. It adds `require("botline")` and the key binding `ctrl+a>b` to your Rex `init.lua`, in a block between `-- botline: begin` and `-- botline: end`. Run it again to update the block. To see the changes first, run `botline rex install --print`.
+   The command writes `~/.config/rex/botline.lua` with the path of the binary and the resume trust rule. It adds `pcall(require, "botline")` and the key binding `ctrl+a>b` to your Rex `init.lua`, in a block between `-- botline: begin` and `-- botline: end`. Run it again to update the block. To see the changes first, run `botline rex install --print`. The `pcall` keeps the rest of `init.lua` working when `botline.lua` is missing, for example when you sync `init.lua` to another machine.
 
    In Rex, `ctrl+a>b` means: press `ctrl+a`, then press `b`. To use another key, run `botline rex install --key "ctrl+b>b"`.
 
