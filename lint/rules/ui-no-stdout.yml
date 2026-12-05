@@ -1,0 +1,28 @@
+id: ui-no-stdout
+language: go
+severity: error
+message: The TUI owns the terminal. Writing to stdout or stderr from the UI breaks the render; use the model or a message instead.
+files:
+  - internal/ui/**
+ignores:
+  - "**/*_test.go"
+rule:
+  any:
+    - pattern:
+        context: "func t() { fmt.Print($$$ARGS) }"
+        selector: call_expression
+    - pattern:
+        context: "func t() { fmt.Printf($$$ARGS) }"
+        selector: call_expression
+    - pattern:
+        context: "func t() { fmt.Println($$$ARGS) }"
+        selector: call_expression
+    - pattern:
+        context: "func t() { log.$F($$$ARGS) }"
+        selector: call_expression
+    - pattern:
+        context: "var t = os.Stdout"
+        selector: selector_expression
+    - pattern:
+        context: "var t = os.Stderr"
+        selector: selector_expression

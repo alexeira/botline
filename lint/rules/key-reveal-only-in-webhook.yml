@@ -1,0 +1,10 @@
+id: key-reveal-only-in-webhook
+language: go
+severity: error
+message: A secret leaves config.Secret only in internal/webhook (to send an Authorization header) and internal/server (to check one). Never log or print it.
+ignores:
+  - internal/webhook/**
+  - internal/server/**
+  - "**/*_test.go"
+rule:
+  pattern: $S.Reveal()

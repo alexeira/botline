@@ -1,0 +1,14 @@
+id: store-append-only
+language: go
+severity: error
+message: The event store is append-only. Write new events with INSERT; never UPDATE, DELETE, REPLACE, DROP or TRUNCATE them.
+files:
+  - internal/store/**
+ignores:
+  - "**/*_test.go"
+rule:
+  any:
+    - kind: interpreted_string_literal
+      regex: '(?i)\b(update|delete|replace|drop|truncate)\b'
+    - kind: raw_string_literal
+      regex: '(?i)\b(update|delete|replace|drop|truncate)\b'

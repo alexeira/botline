@@ -1,0 +1,19 @@
+id: exec-only-fakebot-and-rexenv
+language: go
+severity: error
+message: Only these packages run commands, namely internal/rexenv (`rex whoami`), internal/clipwatch (clipboard), internal/handoff (`rex send` of a thread the user chose, as a paste without Enter), internal/setup (`rex version` and `rex config check`, for `botline doctor` and `botline rex install`), cmd/fakebot, and the version test in cmd/botline, which builds the binary it checks.
+ignores:
+  - cmd/fakebot/**
+  - internal/rexenv/**
+  - internal/clipwatch/**
+  - internal/handoff/**
+  - internal/setup/**
+  - cmd/botline/main_test.go
+rule:
+  any:
+    - pattern:
+        context: "func t() { exec.Command($$$ARGS) }"
+        selector: call_expression
+    - pattern:
+        context: "func t() { exec.CommandContext($$$ARGS) }"
+        selector: call_expression
